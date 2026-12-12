@@ -84,6 +84,7 @@ jobs:
       - name: Tahminleri üret
         env:
           HF_HUB_OFFLINE: "1" # ağırlıklar önbellekte; Hugging Face'e istek gitmez
+          PYTHONUNBUFFERED: "1" # günlük satırları anında görünsün
         run: uv run --frozen python -m hava.site
 
       - name: Çıktıyı denetle

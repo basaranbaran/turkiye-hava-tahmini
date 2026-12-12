@@ -3,7 +3,18 @@
 // Türkiye Hava Tahmini sayfası. Veri: data/tahmin.json (hava.site üretir).
 
 const DILIM = 'Europe/Istanbul';
-const VERI_YOLU = 'data/tahmin.json';
+// Veriyi GitHub Actions üretir ve GitHub Pages'e yükler. Sayfa başka bir alan adında
+// (baranbasaran.com) yayınlanırken veriyi Pages'ten okur. Yerelde ve Pages'te kendi data/ klasörünü okur.
+const PAGES_VERI_KOKU = 'https://basaranbaran.github.io/turkiye-hava-tahmini/data/';
+const YEREL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+const VERI_KOKU = YEREL || location.hostname.endsWith('.github.io') ? 'data/' : PAGES_VERI_KOKU;
+const VERI_YOLU = `${VERI_KOKU}tahmin.json`;
+
+/** Veri eksik ya da eskiyse gösterilen yönerge. Yerelde komutu, yayında bekleme notunu verir. */
+function yenilemeNotu(onEk) {
+  if (YEREL) return [`${onEk} Yenilemek için `, dugum('code', '', 'uv run python -m hava.site'), ' komutunu çalıştır.'];
+  return [`${onEk} Veri 3 saatte bir kendiliğinden yenilenir.`];
+}
 const SAATLIK_ADET = 48;
 const BAYAT_SAAT = 6;
 const EN_AZ_GUN_SAATI = 12;
@@ -217,11 +228,7 @@ function ozetCiz(istasyon, gunler) {
   const bayat = el('bayat');
   bayat.hidden = yas < BAYAT_SAAT;
   if (!bayat.hidden) {
-    bayat.replaceChildren(
-      `Bu veri ${sayi(Math.round(yas))} saat önce üretildi. Yenilemek için `,
-      dugum('code', '', 'uv run python -m hava.site'),
-      ' komutunu çalıştır.',
-    );
+    bayat.replaceChildren(...yenilemeNotu(`Bu veri ${sayi(Math.round(yas))} saat önce üretildi.`));
   }
 }
 
@@ -450,7 +457,7 @@ function grafikCiz(istasyon) {
 // --- Şehir seçimi ve yükleme ---------------------------------------------
 
 /* Geçen haftanın karşılaştırması: ölçüm, hava durumu modelleri ve bizim tahmin. */
-const KARSILASTIRMA_YOLU = 'data/karsilastirma.json';
+const KARSILASTIRMA_YOLU = `${VERI_KOKU}karsilastirma.json`;
 const SAPMA_ESIGI = 3; // °C; bu kadar sapan değer sarı görünür
 const gunBicimi = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
 const tarihBicimi = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -635,11 +642,7 @@ async function karsilastirmaYukle() {
     if (!kayit.kaynaklar || !kayit.sehirler || !kayit.saat || !kayit.saat.length) throw new Error('boş veri');
     karsilastirma = kayit;
   } catch (hata) {
-    el('k-donem').replaceChildren(
-      'Karşılaştırma verisi yüklenemedi. ',
-      dugum('code', '', 'uv run python -m hava.site'),
-      ' komutunu çalıştır.',
-    );
+    el('k-donem').replaceChildren(...yenilemeNotu('Karşılaştırma verisi yüklenemedi.'));
     return;
   }
   ongoruSeciciKur();
@@ -706,11 +709,7 @@ async function yukle() {
     veri = await yanit.json();
     if (!veri.istasyonlar || !veri.istasyonlar.length) throw new Error('boş veri');
   } catch (hata) {
-    mesaj.replaceChildren(
-      'Tahmin verisi yüklenemedi. Önce ',
-      dugum('code', '', 'uv run python -m hava.site'),
-      ' komutunu çalıştır.',
-    );
+    mesaj.replaceChildren(...yenilemeNotu('Tahmin verisi yüklenemedi.'));
     return;
   }
   zamanlariCoz();

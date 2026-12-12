@@ -129,7 +129,8 @@ Sayfa verisini GitHub Actions üretir: [.github/workflows/guncelle.yml](.github/
 - Dörtten az şehir üretilirse yayın yapılmaz. Eski veri yayında kalır.
 - Veri 6 saatten eskiyse sayfa uyarı gösterir.
 
-`baranbasaran.com/hava-tahmini` sayfası veriyi GitHub Pages'ten okur.
+`baranbasaran.com/hava-tahmini` sayfası `web/` klasörünün kopyasıdır. Sayfa veriyi GitHub Pages'ten okur.
+Yerelde ve GitHub Pages'te sayfa kendi `data/` klasörünü okur (`web/site.js` içinde `VERI_KOKU`).
 
 GitHub, 60 gün hiç gönderim almayan depoda zamanlanmış iş akışını durdurur. O durumda iş akışını Actions sekmesinden yeniden etkinleştir.
 
