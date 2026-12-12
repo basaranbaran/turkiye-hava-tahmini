@@ -43,7 +43,32 @@ jobs:
         run: uv run --frozen pytest -q
 
       - name: Model ağırlıklarını önbellekten al
-        uses: actions/cache@v6
+        id: model
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/huggingface
+          key: timesfm-3.0-pytorch-v1
+
+      # Hugging Face, paylaşılan GitHub adreslerinden gelen oturumsuz istekleri sık sık 429 ile geri çevirir.
+      # İndirme yalnız önbellek boşken çalışır. HF_TOKEN gizli değişkeni varsa onu kullanır.
+      - name: Model ağırlıklarını indir
+        if: steps.model.outputs.cache-hit != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          for deneme in 1 2 3 4 5 6; do
+            if uv run --frozen python -c "from huggingface_hub import snapshot_download; snapshot_download('google/timesfm-3.0-pytorch')"; then
+              exit 0
+            fi
+            echo "İndirme başarısız (deneme $deneme). 75 saniye bekleniyor."
+            sleep 75
+          done
+          echo "::error::Model ağırlıkları indirilemedi. HF_TOKEN gizli değişkenini ekle ya da sonraki çalışmayı bekle."
+          exit 1
+
+      - name: Model ağırlıklarını önbelleğe yaz
+        if: steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
         with:
           path: ~/.cache/huggingface
           key: timesfm-3.0-pytorch-v1
@@ -57,6 +82,8 @@ jobs:
             -o web/data/karsilastirma.json || rm -f web/data/karsilastirma.json
 
       - name: Tahminleri üret
+        env:
+          HF_HUB_OFFLINE: "1" # ağırlıklar önbellekte; Hugging Face'e istek gitmez
         run: uv run --frozen python -m hava.site
 
       - name: Çıktıyı denetle
