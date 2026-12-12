@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+
+# İndirilen ham veri (önbellek)
+/data/
+
+# Üretilen sayfa verisi; GitHub Actions her çalışmada yeniden üretir
+/web/data/
+
+# Büyük ya da yeniden üretilebilen çıktılar
+/sonuclar/*.npz
+/sonuclar/tahminler/
+/sonuclar/haftalik/*_saatlik.csv

@@ -1,0 +1,8 @@
+,İstanbul Sarıyer,Ankara (merkez),İzmir Adnan Menderes,Antalya,Erzurum
+Hep kuru (0 mm),1.888,3.078,0.125,0.127,2.202
+Son 30 günün ortalaması,1.971,3.044,0.303,0.128,2.173
+NWP ham (Open-Meteo),2.684,3.288,1.297,1.177,2.516
+NWP + 90 günlük ölçek düzeltme,5.551,3.276,0.954,0.334,2.376
+TimesFM 3.0 (yalnız geçmiş ölçüm),1.886,3.076,0.124,0.123,2.192
+TimesFM 3.0 + NWP (medyan),2.461,2.883,0.871,0.157,2.222
+TimesFM 3.0 + NWP (yüzdelik ortalaması),2.492,2.899,0.939,0.177,2.206

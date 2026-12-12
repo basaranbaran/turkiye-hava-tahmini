@@ -1,0 +1,6 @@
+,LTFM,LTAC,LTBJ,LTAI,LTCE
+Süreklilik (dünün aynısı),2.926,3.501,3.006,2.458,3.988
+NWP ham (Open-Meteo),1.537,1.597,1.522,1.585,2.138
+NWP + 30 günlük sapma düzeltme,1.322,1.542,1.432,1.361,2.108
+TimesFM 3.0 (yalnız geçmiş ölçüm),2.485,2.965,2.552,2.086,3.46
+TimesFM 3.0 + NWP,1.26,1.487,1.371,1.339,2.002
