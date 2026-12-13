@@ -529,22 +529,58 @@ function siralamaCiz() {
   });
   el('siralama').replaceChildren(...dugumler);
   el('b-siralama').textContent = `Ortalama hata · ${sehirde ? sehir.sehir : hepsiAdi}`;
-  if (sehirde) {
-    el('k-uclar').textContent =
-      `Bu sıralama yalnız ${sehir.sehir} ölçümleriyle hesaplandı (${sehir.gunler.length} gün). ` +
-      'Bir şehrin bir haftası küçük bir örnektir.';
-    return;
+  // Önbellekten gelen eski bir index.html'de künye yoktur; sıralama ve tablo yine çizilir.
+  const kunye = el('k-ozet');
+  if (kunye) kunye.replaceChildren(...kunyeOgeleri(k, sehirde ? sehir : null));
+}
+
+// Künyenin bir kutusu: küçük başlık ve altında satırlar. Satır ya düz metindir ya da [ad, değer] çiftidir.
+function kunyeOgesi(baslik, satirlar) {
+  const oge = dugum('div', 'kunye-oge');
+  oge.append(dugum('dt', '', baslik));
+  for (const { icerik, sinif } of satirlar) {
+    const satir = dugum('dd', sinif || '');
+    if (Array.isArray(icerik)) satir.append(dugum('span', '', icerik[0]), dugum('span', '', icerik[1]));
+    else satir.textContent = icerik;
+    oge.append(satir);
   }
+  return oge;
+}
+
+// Sıralamanın altındaki künye: neyin karşılaştırıldığı ve günlük uçlardaki hata.
+function kunyeOgeleri(k, sehir) {
+  if (sehir) {
+    return [
+      kunyeOgesi('Kapsam', [
+        { icerik: `Yalnız ${sehir.sehir} · ${sehir.gunler.length} gün` },
+        { icerik: 'Bir şehrin bir haftası küçük bir örnektir.', sinif: 'ikincil' },
+      ]),
+    ];
+  }
+
+  const gunSayisi = k.sehirler[0].gunler.length;
+  // Binlik noktası yok: "1.008 saat", yanındaki "1,08°" gibi ondalıklı sayılarla karışıyor.
+  const saat = String(k.saat[ongoru]);
+  const ogeler = [
+    kunyeOgesi('Kapsam', [
+      { icerik: `${k.sehirler.length} şehir · ${gunSayisi} gün` },
+      { icerik: `Toplam ${saat} saatlik ölçüm`, sinif: 'ikincil' },
+    ]),
+  ];
 
   const bizim = k.uclar[k.bizim];
   const ham = k.uclar[k.ham];
+  if (!bizim || !ham || bizim.alt[ongoru] == null || ham.alt[ongoru] == null) return ogeler;
   const hamAdi = (k.kaynaklar.find((kaynak) => kaynak.ad === k.ham) || { etiket: k.ham }).etiket;
-  const olcum = `Karşılaştırılan ölçüm: ${sayi(k.saat[ongoru])} saat.`;
-  el('k-uclar').textContent =
-    bizim && ham && bizim.alt[ongoru] != null && ham.alt[ongoru] != null
-      ? `Günlük en düşükte hata: bizim ${hataMetni(bizim.alt[ongoru])}, ${hamAdi} ${hataMetni(ham.alt[ongoru])}. ` +
-        `Günlük en yüksekte: bizim ${hataMetni(bizim.ust[ongoru])}, ${hamAdi} ${hataMetni(ham.ust[ongoru])}. ${olcum}`
-      : olcum;
+  for (const [baslik, uc] of [['Günün en düşüğünde hata', 'alt'], ['Günün en yükseğinde hata', 'ust']]) {
+    ogeler.push(
+      kunyeOgesi(baslik, [
+        { icerik: ['Bizim', hataMetni(bizim[uc][ongoru])] },
+        { icerik: [hamAdi, hataMetni(ham[uc][ongoru])], sinif: 'ikincil' },
+      ]),
+    );
+  }
+  return ogeler;
 }
 
 function uclarHucresi(cift, olcum, sinif) {
