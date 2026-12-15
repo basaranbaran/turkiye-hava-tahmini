@@ -1,8 +1,12 @@
 name: Tahminleri güncelle
 
 on:
+  # GitHub zamanlanmış çalışmaların çoğunu başlatmaz: 12-15 Aralık 2026 arasında
+  # "3 saatte bir" zamanlamasının 21 çalışmasından yalnız 3'ü geldi.
+  # Bu yüzden zamanlama saatte iki kez dener. Veri tazeyse çalışma "tazelik" işinde biter.
   schedule:
-    - cron: "23 */3 * * *" # 3 saatte bir (UTC)
+    - cron: "23 * * * *"
+    - cron: "53 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -23,7 +27,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Zamanlanmış çalışma önce yayındaki verinin yaşına bakar. Veri 150 dakikadan yeniyse
+  # "guncelle" işi atlanır. Gönderim ve elle başlatma bu denetimi yapmaz; her zaman günceller.
+  tazelik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      taze: ${{ steps.bak.outputs.taze }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'schedule'
+
+      # Yalnız standart kitaplık kullanılır; bağımlılık kurulmaz.
+      - name: Yayındaki verinin yaşına bak
+        id: bak
+        if: github.event_name == 'schedule'
+        run: |
+          python3 -m hava.tazelik --esik-dakika 150 \
+            "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data/tahmin.json"
+
   guncelle:
+    needs: tazelik
+    # Denetim işi bozulursa güncelleme yine çalışır.
+    if: ${{ !cancelled() && needs.tazelik.outputs.taze != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment:

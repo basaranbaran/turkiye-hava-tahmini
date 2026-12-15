@@ -107,7 +107,7 @@ uv run python -m hava.site --sun
 - Sayfada şehir seçimi, son ölçüm, 48 saatlik şerit, günlük liste, sıcaklık eğrisi ve bilgi kutuları vardır.
 - Sıcaklık ve belirsizlik bandı TimesFM 3.0 + NWP tahminidir.
 - Simge, yağış ve rüzgâr tahmini ham Open-Meteo NWP değeridir. Model bunları düzeltmez.
-- Veri 3 saatten eskiyse sayfa bir uyarı gösterir.
+- Veri 6 saatten eskiyse sayfa bir uyarı gösterir.
 - Sayfa dış kaynak yüklemez. Dosyalar: `web/index.html`, `web/site.css`, `web/site.js`.
 - Sayfanın altında "Geçen haftanın karnesi" bölümü vardır. Bölüm son 7 tam günü ölçümle karşılaştırır.
   - Üstteki 1–7 düğmeleri tahminin kaç gün önceden yapıldığını seçer.
@@ -122,7 +122,9 @@ uv run python -m hava.site --sun
 
 Sayfa verisini GitHub Actions üretir: [.github/workflows/guncelle.yml](.github/workflows/guncelle.yml).
 
-- İş akışı 3 saatte bir çalışır. `main` dalına gönderimde ve elle başlatmada da çalışır.
+- Hedef, verinin yaklaşık 3 saatte bir yenilenmesidir. `main` dalına gönderim ve elle başlatma veriyi hemen yeniler.
+- GitHub zamanlanmış çalışmaların çoğunu başlatmaz. Bu yüzden zamanlama saatte iki kez dener.
+- Zamanlanmış çalışma önce yayındaki verinin yaşına bakar (`hava/tazelik.py`). Veri 150 dakikadan yeniyse çalışma orada biter.
 - İş akışı önce birim testlerini çalıştırır. Sonra `uv run python -m hava.site` ile veriyi üretir.
 - İş akışı `web/` klasörünü GitHub Pages'e yükler.
 - Geçen haftanın karşılaştırması günde bir kez yeniden hesaplanır. Diğer çalışmalar yayındaki dosyayı kullanır.
