@@ -60,7 +60,7 @@ jobs:
     timeout-minutes: 40
     environment:
       name: github-pages
-      url: ${{ steps.yayin.outputs.page_url }}
+      url: ${{ steps.yayin.outputs.page_url || steps.yayin2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -139,5 +139,32 @@ jobs:
         with:
           path: web
 
+      # GitHub yüklenen dosyayı bazen birkaç saniye sonra listeler. Yayın adımı o arada
+      # "No artifacts named github-pages were found" hatası verir (15 Aralık 2026'da iki kez oldu).
+      # Bu adım dosya listede görünene kadar bekler; görünmezse yayın yine denenir.
+      - name: Yüklenen dosyanın listelenmesini bekle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for deneme in $(seq 1 24); do
+            adet=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.total_count' 2>/dev/null || echo 0)
+            if [ "${adet:-0}" -ge 1 ]; then
+              echo "Dosya listede (deneme $deneme)."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::Yüklenen dosya 2 dakikada listelenmedi. Yayın yine denenecek."
+
       - id: yayin
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Yayını yeniden denemeden önce bekle
+        if: steps.yayin.outcome == 'failure'
+        run: sleep 45
+
+      - id: yayin2
+        name: Yayını yeniden dene
+        if: steps.yayin.outcome == 'failure'
         uses: actions/deploy-pages@v5
