@@ -13,8 +13,15 @@ const VERI_YOLU = `${VERI_KOKU}tahmin.json`;
 /** Veri eksik ya da eskiyse gösterilen yönerge. Yerelde komutu, yayında bekleme notunu verir. */
 function yenilemeNotu(onEk) {
   if (YEREL) return [`${onEk} Yenilemek için `, dugum('code', '', 'uv run python -m hava.site'), ' komutunu çalıştır.'];
-  return [`${onEk} Veri 3 saatte bir kendiliğinden yenilenir.`];
+  return [`${onEk} Biraz sonra yeniden dene.`];
 }
+
+// "Yenile" düğmesi: veri 3 saatten eskiyse ziyaretçi yeni tahmini başlatır. Uç nokta baranbasaran.com'un
+// Worker'ındadır (GitHub'daki iş akışını başlatır); yerelde ve GitHub Pages kopyasında yoktur.
+const YENILEME_UCU = YEREL || location.hostname.endsWith('.github.io') ? null : '/api/hava-yenile';
+const YENILEME_SAAT = 3;
+const YOKLAMA_MS = 60000;
+const YOKLAMA_SINIRI_MS = 25 * 60000;
 const SAATLIK_ADET = 48;
 const BAYAT_SAAT = 6;
 const EN_AZ_GUN_SAATI = 12;
@@ -57,6 +64,8 @@ const RENK_DURAKLARI = [
 
 let veri = null;
 let aktif = null;
+let yenileme = 'yok'; // yok | hazir | basliyor | suruyor | gecikti | hata
+let yoklama = 0;
 
 const el = (kimlik) => document.getElementById(kimlik);
 const sayi = (deger, basamak = 0) =>
@@ -224,12 +233,124 @@ function ozetCiz(istasyon, gunler) {
     `Son ölçüm ${bicim.saatDakika.format(istasyon.son_olcum.zaman)}  ·  ` +
     `Veri üretimi ${bicim.gunAy.format(uretim)} ${bicim.saatDakika.format(uretim)}`;
 
-  const yas = (Date.now() - uretim.getTime()) / SAAT_MS;
-  const bayat = el('bayat');
-  bayat.hidden = yas < BAYAT_SAAT;
-  if (!bayat.hidden) {
-    bayat.replaceChildren(...yenilemeNotu(`Bu veri ${sayi(Math.round(yas))} saat önce üretildi.`));
+  bayatCiz();
+}
+
+// --- Yenileme -------------------------------------------------------------
+
+const veriYasi = () => (Date.now() - new Date(veri.uretildi).getTime()) / SAAT_MS;
+
+/** Üst bilginin altındaki not: verinin yaşı, varsa Yenile düğmesi ya da süren yenilemenin durumu. */
+function bayatCiz() {
+  const kutu = el('bayat');
+  const yas = veriYasi();
+  const yasMetni = `Bu veri ${sayi(Math.round(yas))} saat önce üretildi.`;
+  const odakIcerde = kutu.contains(document.activeElement);
+  const satir = (...icerik) => {
+    const metin = dugum('span');
+    metin.append(...icerik);
+    return metin;
+  };
+
+  if (yenileme === 'suruyor') {
+    kutu.replaceChildren(satir('Yeni tahmin hazırlanıyor. Yaklaşık 10 dakika sürer; sayfa kendiliğinden güncellenir.'));
+  } else if (yenileme === 'gecikti') {
+    kutu.replaceChildren(satir('Yenileme beklenenden uzun sürdü. Sayfayı biraz sonra yeniden aç.'));
+  } else if (yenileme !== 'yok') {
+    const bekliyor = yenileme === 'basliyor';
+    const dugme = dugum('button', 'yenile', bekliyor ? 'Başlatılıyor…' : 'Yenile');
+    dugme.type = 'button';
+    // disabled yerine aria-disabled: klavye odağı düğmede kalır.
+    dugme.setAttribute('aria-disabled', String(bekliyor));
+    dugme.addEventListener('click', yenilemeyiBaslat);
+    const ek = yenileme === 'hata' ? ' Yenileme başlatılamadı; biraz sonra yeniden dene.' : '';
+    kutu.replaceChildren(satir(yasMetni + ek), dugme);
+  } else if (yas >= BAYAT_SAAT) {
+    kutu.replaceChildren(YEREL ? satir(...yenilemeNotu(yasMetni)) : satir(yasMetni));
+  } else {
+    kutu.hidden = true;
+    return;
   }
+  kutu.setAttribute('role', 'status');
+  kutu.tabIndex = -1;
+  kutu.hidden = false;
+  if (odakIcerde) (kutu.querySelector('.yenile') || kutu).focus();
+}
+
+function yoklamayiDurdur() {
+  clearInterval(yoklama);
+  yoklama = 0;
+}
+
+/** Yenileme sürerken dakikada bir yayındaki veriye bakar; yeni üretim gelince sayfayı onunla çizer. */
+function yoklamayiBaslat() {
+  if (yoklama) return;
+  const bitis = Date.now() + YOKLAMA_SINIRI_MS;
+  let istekte = false;
+  yoklama = setInterval(async () => {
+    if (istekte) return;
+    istekte = true;
+    const geldi = await yeniVeriyiAl();
+    istekte = false;
+    if (geldi || Date.now() < bitis || yenileme !== 'suruyor') return;
+    yoklamayiDurdur();
+    yenileme = 'gecikti';
+    bayatCiz();
+  }, YOKLAMA_MS);
+}
+
+/** Sunucunun yanıtını sayfa durumuna çevirir. `basildi`: ziyaretçi düğmeye bastı. */
+function yenilemeSonucu(durum, basildi) {
+  if (durum === 'basladi' || durum === 'suruyor') {
+    yenileme = 'suruyor';
+    yoklamayiBaslat();
+  } else if (durum === 'taze') {
+    // Yayındaki veri sayfadakinden yeni: beklemeden al.
+    yenileme = 'yok';
+    yeniVeriyiAl();
+  } else if (durum === 'hazir') {
+    yenileme = 'hazir';
+  } else {
+    yenileme = basildi ? 'hata' : 'yok';
+  }
+  bayatCiz();
+}
+
+let denetimde = false;
+
+/** Veri 3 saatten eskiyse sunucuya sorar: düğme gösterilsin mi, bir yenileme sürüyor mu? */
+async function yenilemeyiDenetle() {
+  if (!YENILEME_UCU || !veri || denetimde || yenileme !== 'yok' || veriYasi() < YENILEME_SAAT) return;
+  denetimde = true;
+  try {
+    const yanit = await fetch(YENILEME_UCU, { cache: 'no-store' });
+    const govde = yanit.ok ? await yanit.json() : {};
+    yenilemeSonucu(govde.durum || 'kapali', false);
+  } catch (hata) {
+    /* uç noktaya ulaşılamadı: düğme gösterilmez */
+  } finally {
+    denetimde = false;
+  }
+}
+
+async function yenilemeyiBaslat() {
+  if (yenileme !== 'hazir' && yenileme !== 'hata') return;
+  yenileme = 'basliyor';
+  bayatCiz();
+  let durum = 'hata';
+  try {
+    const yanit = await fetch(YENILEME_UCU, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      cache: 'no-store',
+    });
+    const govde = await yanit.json();
+    durum = govde.durum || 'hata';
+  } catch (hata) {
+    /* ağ hatası ya da JSON olmayan yanıt: durum "hata" kalır */
+  }
+  yenilemeSonucu(durum, true);
 }
 
 function saatlerCiz(istasyon) {
@@ -478,6 +599,7 @@ function donemMetni() {
 
 function kapsamSeciciKur() {
   const kap = el('kapsam-secici');
+  kap.replaceChildren();
   for (const deger of ['sehir', 'hepsi']) {
     const dugme = dugum('button', 'ongoru');
     dugme.type = 'button';
@@ -654,6 +776,8 @@ function karsilastirmaCiz() {
 
 function ongoruSeciciKur() {
   const kap = el('ongoru-secici');
+  kap.replaceChildren();
+  if (ongoru >= karsilastirma.saat.length) ongoru = 0;
   karsilastirma.saat.forEach((_, k) => {
     const dugme = dugum('button', 'ongoru', String(k + 1));
     dugme.type = 'button';
@@ -668,11 +792,11 @@ function ongoruSeciciKur() {
   });
 }
 
-async function karsilastirmaYukle() {
+async function karsilastirmaYukle(onbellegiAtla) {
   const bolum = el('karsilastirma');
   bolum.hidden = false;
   try {
-    const yanit = await fetch(KARSILASTIRMA_YOLU, { cache: 'no-store' });
+    const yanit = await fetch(onbellegiAtla ? `${KARSILASTIRMA_YOLU}?t=${Date.now()}` : KARSILASTIRMA_YOLU, { cache: 'no-store' });
     if (!yanit.ok) throw new Error(`HTTP ${yanit.status}`);
     const kayit = await yanit.json();
     if (!kayit.kaynaklar || !kayit.sehirler || !kayit.saat || !kayit.saat.length) throw new Error('boş veri');
@@ -719,6 +843,7 @@ function sec(kod, yumusak) {
 function sehirleriKur() {
   const kap = el('sehirler');
   kap.style.setProperty('--adet', veri.istasyonlar.length);
+  for (const eski of kap.querySelectorAll('.sehir')) eski.remove();
   for (const istasyon of veri.istasyonlar) {
     const dugme = dugum('button', 'sehir', istasyon.sehir);
     dugme.type = 'button';
@@ -737,20 +862,25 @@ function zamanlariCoz() {
   }
 }
 
-async function yukle() {
-  const mesaj = el('mesaj');
-  try {
-    const yanit = await fetch(VERI_YOLU, { cache: 'no-store' });
-    if (!yanit.ok) throw new Error(`HTTP ${yanit.status}`);
-    veri = await yanit.json();
-    if (!veri.istasyonlar || !veri.istasyonlar.length) throw new Error('boş veri');
-  } catch (hata) {
-    mesaj.replaceChildren(...yenilemeNotu('Tahmin verisi yüklenemedi.'));
-    return;
-  }
+/** Tahmin verisini indirir. `onbellegiAtla`: benzersiz sorguyla GitHub Pages önbelleğini (10 dk) atlar. */
+async function veriGetir(onbellegiAtla) {
+  const yanit = await fetch(onbellegiAtla ? `${VERI_YOLU}?t=${Date.now()}` : VERI_YOLU, { cache: 'no-store' });
+  if (!yanit.ok) throw new Error(`HTTP ${yanit.status}`);
+  const belge = await yanit.json();
+  if (!belge.istasyonlar || !belge.istasyonlar.length) throw new Error('boş veri');
+  return belge;
+}
+
+/** Veriyi sayfaya yerleştirir. İlk yüklemede ve her yenilemeden sonra çalışır. */
+function veriyiUygula(belge) {
+  const ilkKez = veri === null;
+  const oncekiKod = aktif ? aktif.kod : null;
+  veri = belge;
+  yenileme = 'yok';
+  yoklamayiDurdur();
   zamanlariCoz();
   sehirleriKur();
-  mesaj.hidden = true;
+  el('mesaj').hidden = true;
   el('icerik').hidden = false;
 
   let kayitli = null;
@@ -759,14 +889,46 @@ async function yukle() {
   } catch (hata) {
     /* depolama kapalı */
   }
-  sec(kayitli || veri.istasyonlar[0].kod, false);
-  karsilastirmaYukle();
+  sec(oncekiKod || kayitli || veri.istasyonlar[0].kod, false);
+  karsilastirmaYukle(!ilkKez);
+}
+
+/** Yayındaki veriyi önbelleği atlayarak alır. Yeni bir üretim varsa sayfayı onunla çizer ve true döner. */
+async function yeniVeriyiAl() {
+  let belge;
+  try {
+    belge = await veriGetir(true);
+  } catch (hata) {
+    return false;
+  }
+  if (belge.uretildi === veri.uretildi) return false;
+  veriyiUygula(belge);
+  return true;
+}
+
+async function yukle() {
+  let belge;
+  try {
+    belge = await veriGetir(false);
+  } catch (hata) {
+    el('mesaj').replaceChildren(...yenilemeNotu('Tahmin verisi yüklenemedi.'));
+    return;
+  }
+  veriyiUygula(belge);
 
   let bekleyen = 0;
   new ResizeObserver(() => {
     cancelAnimationFrame(bekleyen);
     bekleyen = requestAnimationFrame(() => grafikCiz(aktif));
   }).observe(el('grafik'));
+
+  yenilemeyiDenetle();
+  // Sekme yeniden öne gelince: süren yenileme varsa hemen bak, yoksa verinin yaşını yeniden değerlendir.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (yenileme === 'suruyor') yeniVeriyiAl();
+    else yenilemeyiDenetle();
+  });
 }
 
 yukle();

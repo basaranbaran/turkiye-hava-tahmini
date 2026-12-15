@@ -125,6 +125,10 @@ Sayfa verisini GitHub Actions üretir: [.github/workflows/guncelle.yml](.github/
 - Hedef, verinin yaklaşık 3 saatte bir yenilenmesidir. `main` dalına gönderim ve elle başlatma veriyi hemen yeniler.
 - GitHub zamanlanmış çalışmaların çoğunu başlatmaz. Bu yüzden zamanlama saatte iki kez dener.
 - Zamanlanmış çalışma önce yayındaki verinin yaşına bakar (`hava/tazelik.py`). Veri 150 dakikadan yeniyse çalışma orada biter.
+- `baranbasaran.com/hava-tahmini` sayfasında veri 3 saatten eskiyse "Yenile" düğmesi çıkar. Düğme bu iş akışını başlatır.
+- Düğme iş akışını `tazelik_denetimi` girdisiyle başlatır. İki kişi aynı anda basarsa ikinci çalışma güncellemeyi atlar.
+- Düğmenin sunucu tarafı sitenin Cloudflare Worker'ındadır. GitHub jetonu orada gizli değişkendir; bu depoda durmaz.
+- Yenileme yaklaşık 10 dakika sürer. Sayfa dakikada bir yeni veriye bakar ve veriyi kendisi yükler.
 - İş akışı önce birim testlerini çalıştırır. Sonra `uv run python -m hava.site` ile veriyi üretir.
 - İş akışı `web/` klasörünü GitHub Pages'e yükler.
 - Geçen haftanın karşılaştırması günde bir kez yeniden hesaplanır. Diğer çalışmalar yayındaki dosyayı kullanır.

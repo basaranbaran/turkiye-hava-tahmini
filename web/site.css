@@ -139,6 +139,11 @@ body {
 .olcum-zamani { margin-top: 0.5rem !important; font-size: 0.8125rem; color: var(--yazi-3); }
 
 .uyari {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
   margin: 0 0 var(--bosluk);
   padding: 0.75rem 1rem;
   border-radius: 0.875rem;
@@ -147,6 +152,29 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
 }
+.uyari:focus { outline: none; }
+.uyari span { flex: 1 1 12rem; min-width: 0; }
+.uyari code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
+
+/* Yenile: nottaki tek eylem. 44 px dokunma alanı; basışta anında tepki verir. */
+.yenile {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 62.5rem;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d1d1f;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 100ms ease-out, opacity 150ms ease-out;
+}
+.yenile:active { transform: scale(0.97); }
+.yenile:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.yenile[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.yenile[aria-disabled="true"]:active { transform: none; }
 
 /* Kart: cam yüzey */
 .kart {
